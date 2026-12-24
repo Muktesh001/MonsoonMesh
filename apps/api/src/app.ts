@@ -4,11 +4,15 @@ import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { randomUUID } from 'node:crypto';
 import { collectDefaultMetrics, Counter, Histogram, Registry } from 'prom-client';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { config } from './config.js';
 import { logger, logError } from './logger.js';
 import { router } from './routes.js';
 import { requestLoggingMiddleware, errorLoggingMiddleware } from './middleware/logging.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export const app = express();
 export const metricsRegistry = new Registry();
@@ -58,6 +62,19 @@ app.get('/metrics', async (_req, res, next) => {
 });
 
 app.use('/api', router);
+
+// Serve React dashboard static files
+const webDistPath = path.resolve(__dirname, '../../web/dist');
+app.use(express.static(webDistPath));
+
+// SPA fallback: serve index.html for all routes not matched by API
+app.get('*', (req, res) => {
+  res.sendFile(path.join(webDistPath, 'index.html'), (err) => {
+    if (err) {
+      res.status(404).json({ error: 'Not found' });
+    }
+  });
+});
 
 // Add error logging middleware before final error handler
 app.use(errorLoggingMiddleware);
